@@ -84,6 +84,10 @@ html:has(.presentation[data-panel]) { overflow: hidden; }
   transform: translateX(0);
   transition: opacity .38s ease .08s, transform .48s cubic-bezier(.2,.7,.28,1), visibility 0s;
 }
+.presentation[data-panel]:not([data-panel="awal"]) #awal {
+  transform: translateY(-65svh);
+  transition: opacity .34s ease, transform .54s cubic-bezier(.35,.05,.35,1), visibility 0s .54s;
+}
 .presentation-panel:focus { outline: none; }
 .presentation[data-panel] .presentation-panel > .shell { flex: none; margin-block: auto; }
 .slide-content { --edge: max(40px, calc((100% - 1260px) / 2)); }
@@ -95,15 +99,20 @@ html:has(.presentation[data-panel]) { overflow: hidden; }
   width: min(940px, 72%);
   margin-inline: var(--edge) auto;
 }
-.panel-nav {
-  position: absolute;
+.presentation-dock {
+  position: fixed;
   z-index: 4;
   bottom: max(16px, env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
   display: flex;
-  gap: 4px;
+  align-items: center;
+  gap: 6px;
   max-width: calc(100% - 24px);
+}
+.panel-nav {
+  display: flex;
+  gap: 4px;
   padding: 5px;
   border: 1px solid #e2d3f1;
   border-radius: 999px;
@@ -133,6 +142,7 @@ html:has(.presentation[data-panel]) { overflow: hidden; }
 .hero-content {
   position: relative;
 }
+.hero-download { min-height: 49px; margin-top: 24px; }
 .scene-stage {
   position: absolute;
   inset: 0;
@@ -186,7 +196,6 @@ html:has(.presentation[data-panel]) { overflow: hidden; }
   align-items: center;
   min-height: 49px;
   gap: 9px;
-  margin-top: 24px;
   padding: 8px 18px;
   border: 0;
   border-radius: 999px;
@@ -195,7 +204,9 @@ html:has(.presentation[data-panel]) { overflow: hidden; }
   box-shadow: 0 8px 21px rgb(89 42 168 / 24%);
   font-size: .85rem;
   font-weight: 800;
+  white-space: nowrap;
 }
+#dock-download .hero-link { min-height: 43px; padding-inline: 14px; }
 .hero-link:hover:not(:disabled) { background: #4e268e; }
 .download-icon {
   position: relative;
@@ -267,7 +278,6 @@ html:has(.presentation[data-panel]) { overflow: hidden; }
   font-size: .83rem;
   font-weight: 650;
 }
-.hero-period + .hero-link { display: flex; width: max-content; }
 .load-status { margin: 22px 0; color: var(--muted); }
 .load-status.error { color: #8e2e30; }
 
@@ -622,7 +632,15 @@ section[id], footer[id] { scroll-margin-top: 18px; }
 @media (prefers-reduced-motion: reduce) {
   .scene-stage[data-state="ready"] canvas { animation: none; }
   .presentation[data-panel] .presentation-panel,
-  .presentation[data-panel] .presentation-panel:not([inert]) { transform: none; transition: none; }
+  .presentation[data-panel] .presentation-panel:not([inert]),
+  .presentation[data-panel]:not([data-panel="awal"]) #awal { transform: none; transition: none; }
+}
+
+@media (max-width: 480px) {
+  .panel-nav { gap: 1px; padding: 4px; }
+  .panel-nav a { padding-inline: 6px; }
+  #dock-download .hero-link { justify-content: center; width: 41px; min-height: 41px; padding: 0; }
+  #dock-download .download-label { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
 }
 
 @media (max-width: 560px) {

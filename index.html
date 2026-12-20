@@ -13,7 +13,7 @@
   <script src="assets/chart.umd.min.js" defer></script>
   <script src="presentation.js" defer></script>
   <script src="app.js" defer></script>
-  <script type="module" src="monas.js"></script>
+  <script type="module" src="monas.js?v=2"></script>
 </head>
 <body>
   <main class="presentation" id="presentation">
@@ -30,7 +30,9 @@
         <h1 id="page-title">Kualitas udara<br><em>Jakarta.</em></h1>
         <p class="hero-description">Telusuri perubahan kualitas udara harian dan bandingkan pengamatan dari lima stasiun di Jakarta.</p>
         <p class="hero-period">1 Desember 2022 – 30 November 2023</p>
-        <button class="hero-link" id="download" type="button" disabled><span class="download-icon" aria-hidden="true"></span>Unduh CSV</button>
+        <div class="hero-download" id="hero-download">
+          <button class="hero-link" id="download" type="button" disabled><span class="download-icon" aria-hidden="true"></span><span class="download-label">Unduh CSV</span></button>
+        </div>
       </div>
     </section>
 
@@ -178,12 +180,15 @@
       </div>
     </section>
 
-    <nav class="panel-nav" aria-label="Bagian dashboard" hidden>
-      <a href="#awal">Monas</a>
-      <a href="#ringkasan">Ringkasan</a>
-      <a href="#perbandingan">Perbandingan</a>
-      <a href="#kalender">Kalender</a>
-    </nav>
+    <div class="presentation-dock">
+      <nav class="panel-nav" aria-label="Bagian dashboard" hidden>
+        <a href="#awal">Monas</a>
+        <a href="#ringkasan">Ringkasan</a>
+        <a href="#perbandingan">Perbandingan</a>
+        <a href="#kalender">Kalender</a>
+      </nav>
+      <div id="dock-download" hidden></div>
+    </div>
   </main>
 </body>
 </html>

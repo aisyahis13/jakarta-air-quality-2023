@@ -4,6 +4,10 @@ const presentation = document.querySelector("#presentation");
 const panels = [...presentation.querySelectorAll(".presentation-panel")];
 const panelNavigation = presentation.querySelector(".panel-nav");
 const panelLinks = [...panelNavigation.querySelectorAll("a")];
+const downloadButton = document.querySelector("#download");
+const heroDownload = document.querySelector("#hero-download");
+const dockDownload = document.querySelector("#dock-download");
+const reducePresentationMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 let activePanel = -1;
 
 function panelFromHash() {
@@ -15,13 +19,33 @@ function panelFromHash() {
 
 function showPanel(index, historyMethod) {
   if (index < 0 || index >= panels.length || index === activePanel) return;
-  const focusedPanel = panels[activePanel]?.contains(document.activeElement);
+  const focusedDownload = document.activeElement === downloadButton;
+  const focusedPanel = !focusedDownload && panels[activePanel]?.contains(document.activeElement);
   const incoming = panels[index];
+  const downloadSlot = incoming.id === "awal" ? heroDownload : dockDownload;
+  const movesDownload = downloadButton.parentElement !== downloadSlot;
+  const previousButton = movesDownload && activePanel !== -1 && !reducePresentationMotion.matches
+    ? downloadButton.getBoundingClientRect() : null;
   presentation.dataset.direction = index < activePanel ? "backward" : "forward";
   activePanel = index;
   presentation.dataset.panel = incoming.id;
 
   panels.forEach((panel, position) => { panel.inert = position !== index; });
+  if (movesDownload) {
+    downloadButton.getAnimations().forEach((animation) => animation.cancel());
+    dockDownload.hidden = downloadSlot !== dockDownload;
+    downloadSlot.append(downloadButton);
+    if (focusedDownload) downloadButton.focus({ preventScroll: true });
+    if (previousButton) {
+      const next = downloadButton.getBoundingClientRect();
+      const x = previousButton.left + previousButton.width / 2 - next.left - next.width / 2;
+      const y = previousButton.top + previousButton.height / 2 - next.top - next.height / 2;
+      downloadButton.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: "translate(0, 0)" }], {
+        duration: 540,
+        easing: "cubic-bezier(.24,.7,.26,1)",
+      });
+    }
+  }
   panelLinks.forEach((link, position) => {
     if (position === index) link.setAttribute("aria-current", "location");
     else link.removeAttribute("aria-current");

@@ -7,15 +7,16 @@ const status = document.querySelector("#monas-status");
 const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const compactLayout = window.matchMedia("(max-width: 790px)");
 const placements = {
-  awal: { wide: [.69, .51, 1], narrow: [.56, .72, .93] },
-  ringkasan: { wide: [.18, .52, .52], narrow: [.29, .085, .47] },
-  perbandingan: { wide: [.82, .52, .52], narrow: [.72, .085, .47] },
-  kalender: { wide: [.29, .55, .93], narrow: [.39, .135, .86] },
+  awal: { wide: [.69, .51, 1], narrow: [.56, .72, .93], yaw: -31.5, elevation: 26 },
+  ringkasan: { wide: [.18, .52, .52], narrow: [.29, .085, .47], yaw: 23, elevation: 44 },
+  perbandingan: { wide: [.82, .52, .52], narrow: [.72, .085, .47], yaw: -44, elevation: 19 },
+  kalender: { wide: [.29, .55, .93], narrow: [.39, .135, .86], yaw: 16, elevation: 37 },
 };
 
 function panelPlacement() {
   const panel = placements[presentation.dataset.panel] ?? placements.awal;
-  return panel[compactLayout.matches ? "narrow" : "wide"];
+  const framing = panel[compactLayout.matches ? "narrow" : "wide"];
+  return [...framing, THREE.MathUtils.degToRad(panel.yaw), THREE.MathUtils.degToRad(panel.elevation)];
 }
 
 function showFallback() {
@@ -55,8 +56,8 @@ async function startDiorama() {
     const model = gltf.scene;
     const scene = new THREE.Scene();
     const camera = new THREE.OrthographicCamera(-11, 11, 8, -8, 0.1, 100);
-    camera.position.set(-13.6, 14.3, 22.2);
-    camera.lookAt(0, 1.55, 0);
+    const orbitCenter = new THREE.Vector3(0, 1.55, 0);
+    const orbit = new THREE.Spherical(29, 0, 0);
     const sunlight = new THREE.DirectionalLight("#fff2d8", 2.35);
     const fill = new THREE.DirectionalLight("#c7abff", 1.12);
     sunlight.position.set(-8, 17, 8);
@@ -84,7 +85,11 @@ async function startDiorama() {
       const progress = THREE.MathUtils.smootherstep(elapsed, 0, 1);
       position = elapsed === 1 ? target : from.map((value, axis) => THREE.MathUtils.lerp(value, target[axis], progress));
 
-      const [x, y, scale] = position;
+      const [x, y, scale, yaw, elevation] = position;
+      orbit.theta = yaw;
+      orbit.phi = Math.PI / 2 - elevation;
+      camera.position.setFromSpherical(orbit).add(orbitCenter);
+      camera.lookAt(orbitCenter);
       const baseWidth = compactLayout.matches ? Math.max(21.4, 26 * aspect) : Math.max(31.5, 14.4 * aspect);
       const viewWidth = baseWidth / scale;
       const viewHeight = viewWidth / aspect;

@@ -5,7 +5,7 @@ Dashboard interaktif untuk menjelajahi kualitas udara harian dari lima stasiun p
 ## Isi dashboard
 
 - **Empat panel layar penuh.** Gulir, usap, gunakan tombol panah atau Page Up/Page Down, atau pilih bagian pada navigasi bawah. Jika isi panel melebihi layar, gulir isi panel dulu sebelum pindah ke bagian berikutnya.
-- **Diorama Monas 3D.** Satu model bergeser dan berubah ukuran saat panel berganti, dengan skyline Jakarta sebagai latar tetap. Perpindahan mengikuti pengaturan pengurangan gerakan pada perangkat. Perangkat tanpa WebGL menampilkan ilustrasi Monas.
+- **Diorama Monas 3D.** Satu model bergeser dan berubah ukuran saat panel berganti. Kamera mengorbit dan naik-turun, dengan skyline Jakarta sebagai latar tetap. Perpindahan mengikuti pengaturan pengurangan gerakan pada perangkat. Perangkat tanpa WebGL menampilkan ilustrasi Monas.
 - **Tren ISPU.** Grafik garis menampilkan rata-rata bulanan untuk seluruh periode atau ISPU maksimum harian pada stasiun dan bulan terpilih.
 - **Hari tidak sehat per stasiun.** Grafik batang membandingkan lima stasiun pada bulan yang sama. Klik batang untuk memilih stasiun.
 - **Komposisi kategori.** Grafik donat merangkum proporsi kategori selama periode terpilih.

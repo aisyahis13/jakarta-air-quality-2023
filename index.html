@@ -5,18 +5,30 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f8f5fd">
   <meta name="description" content="Jelajahi data historis ISPU dari lima stasiun pemantau kualitas udara DKI Jakarta.">
-  <title>Napas Jakarta — Dashboard Kualitas Udara</title>
-  <link rel="stylesheet" href="style.css">
+  <title>Jakarta Air Quality</title>
+  <link rel="icon" type="image/png" sizes="64x64" href="assets/monas-favicon.png">
+  <link rel="stylesheet" href="style.css?v=23">
   <script type="importmap">
     {"imports":{"three":"./assets/three/three.module.min.js","three/addons/":"./assets/three/addons/"}}
   </script>
   <script src="assets/chart.umd.min.js" defer></script>
-  <script src="presentation.js" defer></script>
-  <script src="app.js" defer></script>
-  <script type="module" src="monas.js?v=2"></script>
+  <script src="presentation.js?v=10" defer></script>
+  <script src="app.js?v=21" defer></script>
+  <script type="module" src="monas.js?v=4"></script>
 </head>
 <body>
   <main class="presentation" id="presentation">
+    <header class="shell presentation-header">
+      <nav class="section-nav" aria-label="Navigasi dashboard">
+        <a href="#awal" aria-current="location">Beranda</a>
+        <a href="#ringkasan">Ringkasan</a>
+        <a href="#perbandingan">Perbandingan</a>
+        <a href="#kalender">Kalender</a>
+      </nav>
+      <button class="download-button header-download" type="button" data-download aria-label="Unduh CSV" title="Unduh CSV" disabled>
+        <span class="download-icon" aria-hidden="true"></span><span class="download-label">Unduh CSV</span>
+      </button>
+    </header>
     <figure class="hero-figure">
       <div class="scene-stage" id="monas-stage" data-state="loading">
         <img class="scene-poster" src="assets/jakarta-skyline.png" alt="Ilustrasi skyline Jakarta dan Monas" width="2172" height="724">
@@ -26,12 +38,17 @@
 
     <section class="presentation-panel hero" id="awal" aria-labelledby="page-title" tabindex="-1">
       <div class="shell hero-content">
-        <p class="eyebrow"><span></span> Arsip ISPU DKI Jakarta</p>
-        <h1 id="page-title">Kualitas udara<br><em>Jakarta.</em></h1>
-        <p class="hero-description">Telusuri perubahan kualitas udara harian dan bandingkan pengamatan dari lima stasiun di Jakarta.</p>
-        <p class="hero-period">1 Desember 2022 – 30 November 2023</p>
-        <div class="hero-download" id="hero-download">
-          <button class="hero-link" id="download" type="button" disabled><span class="download-icon" aria-hidden="true"></span><span class="download-label">Unduh CSV</span></button>
+        <p class="eyebrow" data-hero-line><span></span> Arsip ISPU DKI Jakarta</p>
+        <h1 id="page-title">
+          <span data-hero-line>Kualitas udara</span>
+          <em data-hero-line>Jakarta.</em>
+        </h1>
+        <p class="hero-description" data-hero-line>Telusuri perubahan kualitas udara harian dan bandingkan pengamatan dari lima stasiun di Jakarta.</p>
+        <p class="hero-period" data-hero-line>1 Desember 2022 – 30 November 2023</p>
+        <div class="hero-download" data-hero-line>
+          <button class="download-button" type="button" data-download disabled>
+            <span class="download-icon" aria-hidden="true"></span>Unduh CSV
+          </button>
         </div>
       </div>
     </section>
@@ -60,32 +77,29 @@
             </div>
           </div>
 
-          <div class="stats-grid" aria-label="Rangkuman stasiun dan periode terpilih">
-            <article class="metric-card">
-              <span class="metric-icon violet" aria-hidden="true">≈</span>
-              <div>
-                <h3>Rata-rata ISPU</h3>
+          <dl class="stats-grid" aria-label="Rangkuman stasiun dan periode terpilih">
+            <div class="metric metric-average">
+              <dt>Rata-rata ISPU</dt>
+              <dd>
                 <p class="metric-value" id="average">–</p>
                 <p class="metric-detail" id="average-detail"></p>
-              </div>
-            </article>
-            <article class="metric-card">
-              <span class="metric-icon coral" aria-hidden="true">↑</span>
-              <div>
-                <h3>Hari tidak sehat</h3>
+              </dd>
+            </div>
+            <div class="metric metric-unhealthy">
+              <dt>Hari tidak sehat</dt>
+              <dd>
                 <p class="metric-value"><span id="unhealthy">–</span><span class="metric-unit">hari</span></p>
                 <p class="metric-detail" id="unhealthy-detail"></p>
-              </div>
-            </article>
-            <article class="metric-card">
-              <span class="metric-icon mint" aria-hidden="true">✓</span>
-              <div>
-                <h3>Hari berkategori baik</h3>
+              </dd>
+            </div>
+            <div class="metric metric-good">
+              <dt>Hari berkategori baik</dt>
+              <dd>
                 <p class="metric-value"><span id="good">–</span><span class="metric-unit">hari</span></p>
                 <p class="metric-detail" id="good-detail"></p>
-              </div>
-            </article>
-          </div>
+              </dd>
+            </div>
+          </dl>
 
           <article class="panel trend-panel">
             <div class="panel-header">
@@ -116,19 +130,17 @@
           </div>
         </div>
         <div class="chart-grid" data-ispu hidden>
-          <article class="panel comparison-panel">
+          <article class="comparison-panel">
             <div class="panel-header comparison-header">
               <div>
                 <h3>Hari tidak sehat per stasiun</h3>
-                <p>Pilih batang untuk melihat stasiunnya.</p>
+                <p>Persentase dari seluruh hari pengamatan. Pilih stasiun untuk melihat komposisinya.</p>
               </div>
               <div class="comparison-legend" id="comparison-legend"></div>
             </div>
-            <div class="plot comparison-plot">
-              <canvas id="comparison-chart" role="img" aria-label="Grafik batang hari tidak sehat menurut stasiun"></canvas>
-            </div>
+            <ul class="station-list" id="station-list" aria-label="Hari tidak sehat menurut stasiun"></ul>
           </article>
-          <article class="panel category-panel">
+          <article class="category-panel">
             <div class="panel-header">
               <div>
                 <h3>Komposisi kategori</h3>
@@ -136,9 +148,9 @@
               </div>
             </div>
             <div class="category-content">
-              <div class="donut-wrap">
-                <canvas id="category-chart" role="img" aria-label="Grafik donat proporsi kategori kualitas udara"></canvas>
-                <div class="donut-center" aria-hidden="true"><strong id="total-days">–</strong><span>hari</span></div>
+              <div class="category-ring">
+                <canvas id="category-chart" role="img" aria-label="Grafik donat komposisi kategori kualitas udara"></canvas>
+                <p class="category-total"><strong id="total-days">–</strong><span>hari pengamatan</span></p>
               </div>
               <ul class="category-legend" id="category-legend" aria-label="Jumlah dan persentase hari per kategori"></ul>
             </div>
@@ -149,17 +161,17 @@
 
     <section class="presentation-panel" id="kalender" aria-labelledby="calendar-title" tabindex="-1">
       <div class="shell slide-content calendar-content">
-        <article class="panel calendar-panel" data-ispu hidden>
-          <div class="panel-header">
+        <article class="calendar-panel" data-ispu hidden>
+          <div class="section-toolbar">
             <div>
               <h2 id="calendar-title">Kalender kualitas udara</h2>
-              <p id="calendar-period"></p>
+              <p class="section-description" id="calendar-period"></p>
             </div>
-            <p class="calendar-selection" id="calendar-selection" aria-live="polite">Pilih tanggal untuk melihat ISPU.</p>
           </div>
+          <p class="calendar-selection" id="calendar-selection" aria-live="polite">Pilih tanggal untuk melihat ISPU.</p>
           <div class="calendar-scroll" id="calendar-scroll">
             <div class="calendar-layout">
-              <div class="weekday-labels" aria-hidden="true"><span>Sen</span><span>Rab</span><span>Jum</span><span>Min</span></div>
+              <div class="weekday-labels" aria-hidden="true"><span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span><span>Sab</span><span>Min</span></div>
               <div class="calendar-body">
                 <div id="calendar-months" class="calendar-months" aria-hidden="true"></div>
                 <div id="calendar-grid" class="calendar-grid" role="group" aria-label="Kalender harian. Gunakan tombol panah untuk memilih tanggal."></div>
@@ -180,15 +192,6 @@
       </div>
     </section>
 
-    <div class="presentation-dock">
-      <nav class="panel-nav" aria-label="Bagian dashboard" hidden>
-        <a href="#awal">Monas</a>
-        <a href="#ringkasan">Ringkasan</a>
-        <a href="#perbandingan">Perbandingan</a>
-        <a href="#kalender">Kalender</a>
-      </nav>
-      <div id="dock-download" hidden></div>
-    </div>
   </main>
 </body>
 </html>

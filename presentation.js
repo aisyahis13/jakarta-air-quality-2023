@@ -2,13 +2,29 @@
 
 const presentation = document.querySelector("#presentation");
 const panels = [...presentation.querySelectorAll(".presentation-panel")];
-const panelNavigation = presentation.querySelector(".panel-nav");
-const panelLinks = [...panelNavigation.querySelectorAll("a")];
-const downloadButton = document.querySelector("#download");
-const heroDownload = document.querySelector("#hero-download");
-const dockDownload = document.querySelector("#dock-download");
-const reducePresentationMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+const sectionNav = presentation.querySelector(".section-nav");
+const sectionLinks = [...sectionNav.querySelectorAll("a")];
 let activePanel = -1;
+
+// The lens reveals white text only where it passes over the real links.
+const navLens = document.createElement("span");
+navLens.className = "nav-lens";
+navLens.setAttribute("aria-hidden", "true");
+for (const link of sectionLinks) {
+  const label = document.createElement("span");
+  label.textContent = link.textContent;
+  navLens.append(label);
+}
+sectionNav.append(navLens);
+
+function positionNavLens(animate = false) {
+  const selected = sectionNav.querySelector("[aria-current]").getBoundingClientRect();
+  const first = sectionLinks[0].getBoundingClientRect();
+  const last = sectionLinks.at(-1).getBoundingClientRect();
+  navLens.classList.toggle("is-sliding", animate);
+  navLens.style.setProperty("--lens-left", (selected.left - first.left) + "px");
+  navLens.style.setProperty("--lens-right", (last.right - selected.right) + "px");
+}
 
 function panelFromHash() {
   const id = location.hash.slice(1);
@@ -19,40 +35,28 @@ function panelFromHash() {
 
 function showPanel(index, historyMethod) {
   if (index < 0 || index >= panels.length || index === activePanel) return;
-  const focusedDownload = document.activeElement === downloadButton;
-  const focusedPanel = !focusedDownload && panels[activePanel]?.contains(document.activeElement);
+  const previousId = presentation.dataset.panel;
+  const focusedPanel = panels[activePanel]?.contains(document.activeElement);
   const incoming = panels[index];
-  const downloadSlot = incoming.id === "awal" ? heroDownload : dockDownload;
-  const movesDownload = downloadButton.parentElement !== downloadSlot;
-  const previousButton = movesDownload && activePanel !== -1 && !reducePresentationMotion.matches
-    ? downloadButton.getBoundingClientRect() : null;
+  const returningFromDownload = incoming.id === "awal" && document.activeElement.matches(".header-download");
+  if (typeof HTMLElement.prototype.hidePopover === "function") {
+    document.querySelector(".filter-menu:popover-open")?.hidePopover();
+  }
   presentation.dataset.direction = index < activePanel ? "backward" : "forward";
   activePanel = index;
   presentation.dataset.panel = incoming.id;
 
   panels.forEach((panel, position) => { panel.inert = position !== index; });
-  if (movesDownload) {
-    downloadButton.getAnimations().forEach((animation) => animation.cancel());
-    dockDownload.hidden = downloadSlot !== dockDownload;
-    downloadSlot.append(downloadButton);
-    if (focusedDownload) downloadButton.focus({ preventScroll: true });
-    if (previousButton) {
-      const next = downloadButton.getBoundingClientRect();
-      const x = previousButton.left + previousButton.width / 2 - next.left - next.width / 2;
-      const y = previousButton.top + previousButton.height / 2 - next.top - next.height / 2;
-      downloadButton.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: "translate(0, 0)" }], {
-        duration: 540,
-        easing: "cubic-bezier(.24,.7,.26,1)",
-      });
-    }
-  }
-  panelLinks.forEach((link, position) => {
-    if (position === index) link.setAttribute("aria-current", "location");
+  sectionLinks.forEach((link) => {
+    if (link.hash === "#" + incoming.id) link.setAttribute("aria-current", "location");
     else link.removeAttribute("aria-current");
   });
+  positionNavLens(Boolean(previousId));
 
   if (historyMethod) history[historyMethod](null, "", "#" + incoming.id);
-  if (focusedPanel) incoming.focus({ preventScroll: true });
+  if (returningFromDownload) incoming.querySelector("[data-download]").focus({ preventScroll: true });
+  else if (focusedPanel) incoming.focus({ preventScroll: true });
+  presentation.dispatchEvent(new CustomEvent("panelchange", { detail: { from: previousId, to: incoming.id } }));
 }
 
 function canScroll(panel, direction, top = panel.scrollTop) {
@@ -63,7 +67,7 @@ let lastWheel = -Infinity;
 let wheelTravel = 0;
 let wheelAction;
 window.addEventListener("wheel", (event) => {
-  if (event.ctrlKey || event.metaKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX) || event.target.closest?.("select:focus")) return;
+  if (event.ctrlKey || event.metaKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX) || event.target.closest?.("select:focus, .filter-menu")) return;
 
   const time = performance.now();
   if (time - lastWheel > 165) {
@@ -89,7 +93,7 @@ window.addEventListener("wheel", (event) => {
 
 let swipe;
 window.addEventListener("touchstart", (event) => {
-  if (event.touches.length !== 1) {
+  if (event.touches.length !== 1 || event.target.closest?.(".filter-menu")) {
     swipe = null;
     return;
   }
@@ -112,21 +116,24 @@ window.addEventListener("touchend", (event) => {
 window.addEventListener("touchcancel", () => { swipe = null; }, { passive: true });
 
 window.addEventListener("keydown", (event) => {
-  if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.target.closest?.("select, input, textarea, [contenteditable], .calendar-grid")) return;
+  if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.target.closest?.("select, input, textarea, [contenteditable], .calendar-grid, .filter-picker, .filter-menu")) return;
   const direction = { ArrowDown: 1, PageDown: 1, ArrowUp: -1, PageUp: -1 }[event.key];
   if (!direction || canScroll(panels[activePanel], direction)) return;
   event.preventDefault();
   if (!event.repeat) showPanel(activePanel + direction, "replaceState");
 });
 
-panelLinks.forEach((link, index) => {
+sectionLinks.forEach((link) => {
   link.addEventListener("click", (event) => {
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     event.preventDefault();
-    showPanel(index, "pushState");
+    showPanel(panels.findIndex((panel) => "#" + panel.id === link.hash), "pushState");
   });
 });
 
 window.addEventListener("hashchange", () => showPanel(panelFromHash()));
 showPanel(panelFromHash());
-panelNavigation.hidden = false;
+
+// Re-align without sliding on viewport changes and after the web font loads.
+const navResize = new ResizeObserver(() => positionNavLens());
+sectionLinks.forEach((link) => navResize.observe(link));

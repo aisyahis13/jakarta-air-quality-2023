@@ -21,7 +21,11 @@ const monthShort = new Intl.DateTimeFormat("id-ID", { month: "short", timeZone: 
 const $ = (id) => document.getElementById(id);
 const stationSelect = $("station");
 const monthSelect = $("month");
+const reduceChartMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+const trendPresentation = $("presentation");
+const syncFilterPickers = [];
 const calendarGrid = $("calendar-grid");
+const downloadButtons = document.querySelectorAll("[data-download]");
 const charts = {};
 let dataset;
 let selectedRows = [];
@@ -106,22 +110,63 @@ function drawChart(name, config) {
   charts[name] = new Chart($(name), config);
 }
 
-function trendFill(context) {
+function monthlyBarFill(context) {
   const { chart } = context;
-  if (!chart.chartArea) return "rgba(118, 71, 209, .12)";
+  if (!chart.chartArea) return "#8d62d4";
   const gradient = chart.ctx.createLinearGradient(0, chart.chartArea.top, 0, chart.chartArea.bottom);
-  gradient.addColorStop(0, "rgba(118, 71, 209, .28)");
-  gradient.addColorStop(1, "rgba(118, 71, 209, .025)");
+  gradient.addColorStop(0, "#6a3cbb");
+  gradient.addColorStop(1, "#b596e9");
   return gradient;
 }
 
-function drawTrend(rows) {
+const dailyStems = {
+  id: "dailyStems",
+  beforeDatasetsDraw(chart) {
+    const { ctx, chartArea } = chart;
+    ctx.save();
+    ctx.beginPath();
+    ctx.strokeStyle = "rgba(88, 48, 148, .68)";
+    ctx.lineWidth = 2.2;
+    for (const point of chart.getDatasetMeta(0).data) {
+      if (point.skip) continue;
+      ctx.moveTo(point.x, chartArea.bottom);
+      ctx.lineTo(point.x, point.y);
+    }
+    ctx.stroke();
+    ctx.restore();
+  },
+};
+
+const trendTooltipShadow = {
+  id: "trendTooltipShadow",
+  beforeTooltipDraw(chart, { tooltip }) {
+    const { x, y, width, height, opacity } = tooltip;
+    if (!width || !height || typeof chart.ctx.roundRect !== "function") return;
+
+    const { ctx } = chart;
+    ctx.save();
+    ctx.globalAlpha *= opacity;
+    ctx.shadowColor = "rgba(255, 255, 255, .35)";
+    ctx.shadowBlur = 2;
+    ctx.fillStyle = "#fff";
+    ctx.beginPath();
+    ctx.roundRect(x, y, width, height, tooltip.options.cornerRadius);
+    ctx.fill();
+    ctx.restore();
+  },
+};
+
+function drawTrend(rows, { animate = false, replay = false } = {}) {
   const monthly = monthSelect.value === "all";
   const view = monthly ? "monthly" : "daily";
+  const trendChart = charts["trend-chart"];
+  const playAnimation = animate && !reduceChartMotion.matches && trendPresentation.dataset.panel === "ringkasan";
   for (const button of $("trend-view").querySelectorAll("button")) {
     button.setAttribute("aria-pressed", String(button.dataset.view === view));
   }
-  $("trend-caption").textContent = monthly ? "Rata-rata dari ISPU maksimum harian" : "ISPU maksimum per hari";
+  $("trend-caption").textContent = monthly
+    ? "Rata-rata dari ISPU maksimum harian. Pilih batang untuk melihat data harian."
+    : "ISPU maksimum per hari";
 
   let points = rows.map((row) => ({ date: row.date, index: usableIndex(row), category: row.category }));
   if (monthly) {
@@ -141,8 +186,51 @@ function drawTrend(rows) {
   }
 
   const options = chartOptions();
+  const canvas = $("trend-chart");
+  canvas.style.cursor = "";
+  canvas.getAnimations().forEach((animation) => animation.cancel());
+  trendChart?.stop();
+  if (playAnimation) {
+    if (replay) trendChart?.reset();
+    options.animation = { duration: 1150, easing: "easeOutCubic" };
+  }
   options.interaction = { intersect: false, mode: "nearest", axis: "x" };
-  options.plugins.tooltip.displayColors = false;
+  if (monthly) {
+    const hitOptions = { intersect: true, axis: "xy" };
+    options.onHover = (event, _active, chart) => {
+      const hits = chart.getElementsAtEventForMode(event, "nearest", hitOptions, false);
+      canvas.style.cursor = hits.length ? "pointer" : "";
+    };
+    options.onClick = (event, _active, chart) => {
+      const [bar] = chart.getElementsAtEventForMode(event, "nearest", hitOptions, false);
+      if (!bar) return;
+      const month = points[bar.index].date.slice(0, 7);
+      // Switch datasets after Chart.js finishes handling this click.
+      queueMicrotask(() => {
+        if (monthSelect.value !== "all") return;
+        monthSelect.value = month;
+        render({ animateTrend: true });
+      });
+    };
+  }
+  options.plugins.dailyStems = monthly ? false : {};
+  Object.assign(options.plugins.tooltip, {
+    displayColors: false,
+    backgroundColor: ({ chart, tooltip }) => {
+      if (!Number.isFinite(tooltip?.y) || !tooltip.height) return "#5b2f9f";
+      const gradient = chart.ctx.createLinearGradient(0, tooltip.y, 0, tooltip.y + tooltip.height);
+      gradient.addColorStop(0, "#4d2588");
+      gradient.addColorStop(1, "#763bb5");
+      return gradient;
+    },
+    titleColor: "#fff",
+    bodyColor: "#fff",
+    borderColor: "rgba(255, 255, 255, .45)",
+    borderWidth: .5,
+    padding: 12,
+    bodySpacing: 4,
+    titleMarginBottom: 7,
+  });
   options.plugins.tooltip.callbacks = {
     title: ([item]) => (monthly ? monthLabel : longDate).format(dateFromKey(item.label)),
     label: (item) => (monthly ? "Rata-rata ISPU " : "ISPU ") + decimal.format(item.parsed.y),
@@ -153,13 +241,15 @@ function drawTrend(rows) {
   };
   options.scales = {
     x: {
+      offset: true,
       grid: { display: false },
-      border: { color: "#E8E4F1" },
+      border: { color: "#957cb2" },
       ticks: {
         maxRotation: 0,
         autoSkipPadding: 14,
         maxTicksLimit: monthly ? 12 : 9,
-        font: { size: 12, weight: 600 },
+        color: "#3f2d58",
+        font: { size: 12, weight: 750 },
         callback(value) { return (monthly ? monthShort : shortDate).format(dateFromKey(this.getLabelForValue(value))); },
       },
     },
@@ -167,107 +257,128 @@ function drawTrend(rows) {
       beginAtZero: true,
       suggestedMax: 100,
       grace: "8%",
-      ticks: { maxTicksLimit: 5, precision: 0, font: { size: 12, weight: 600 } },
-      border: { display: false },
-      grid: { color: "#EFEDF5", drawTicks: false },
+      ticks: { maxTicksLimit: 5, precision: 0, color: "#3f2d58", font: { size: 12, weight: 750 } },
+      border: { display: false, dash: [3, 4] },
+      grid: { color: "rgba(97, 68, 135, .28)", drawTicks: false },
     },
   };
 
-  drawChart("trend-chart", {
+  const marks = monthly ? {
+    type: "bar",
+    backgroundColor: monthlyBarFill,
+    hoverBackgroundColor: "#6339b1",
+    maxBarThickness: 38,
+    borderRadius: 6,
+  } : {
     type: "line",
+    showLine: false,
+    pointRadius: 4.3,
+    pointHoverRadius: 6,
+    pointHitRadius: 10,
+    pointBackgroundColor: "#592aa3",
+    pointBorderColor: "#fff",
+    pointBorderWidth: 1.8,
+  };
+  drawChart("trend-chart", {
+    type: "bar",
+    plugins: [dailyStems, trendTooltipShadow],
     data: {
       labels: points.map(({ date }) => date),
       datasets: [{
+        ...marks,
         data: points.map(({ index }) => index),
         label: monthly ? "Rata-rata bulanan" : "ISPU maksimum harian",
-        borderColor: "#683AB7",
-        borderWidth: monthly ? 2.5 : 1.65,
-        backgroundColor: trendFill,
-        pointRadius: monthly ? 3.5 : 2.5,
-        pointHoverRadius: 5,
-        pointHitRadius: 9,
-        pointBackgroundColor: "#7647D1",
-        pointHoverBorderColor: "#fff",
-        pointHoverBorderWidth: 2,
-        fill: monthly,
-        spanGaps: false,
       }],
     },
     options,
   });
+  if (playAnimation) {
+    canvas.animate([{ opacity: .42, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], {
+      duration: 900,
+      easing: "ease-out",
+    });
+  }
 }
 
-function drawComparison(periodRows) {
-  const stationSummaries = dataset.stations.map((station) => summary(
-    periodRows.filter((row) => row.station === station.id),
-  ));
-  const categories = unhealthyKeys.map((key) => categoryByKey.get(key)).filter(
-    (category) => category.key !== "BERBAHAYA" || stationSummaries.some(({ counts }) => counts[category.key] > 0),
-  );
-  $("comparison-legend").replaceChildren(...categories.map((category) => legendItem(category)));
-
-  const options = chartOptions();
-  options.indexAxis = "y";
-  options.interaction = { mode: "index", axis: "y", intersect: false };
-  options.scales = {
-    x: {
-      stacked: true,
-      beginAtZero: true,
-      suggestedMax: 5,
-      border: { display: false },
-      grid: { color: "#EFEDF5", drawTicks: false },
-      ticks: { precision: 0, maxTicksLimit: 7, padding: 5 },
-    },
-    y: { stacked: true, grid: { display: false }, border: { display: false }, ticks: { padding: 8 } },
-  };
-  options.plugins.tooltip.callbacks = {
-    label: (item) => " " + item.dataset.label + " · " + integer.format(item.parsed.x) + " hari",
-    footer: (items) => "Total · " + integer.format(stationSummaries[items[0].dataIndex].unhealthy) + " hari",
-  };
-  options.onClick = (_event, elements) => {
-    if (!elements.length) return;
-    stationSelect.value = dataset.stations[elements[0].index].id;
-    render();
-  };
-  options.onHover = (event, elements) => { event.native.target.style.cursor = elements.length ? "pointer" : ""; };
-
-  $("comparison-chart").setAttribute("aria-label", dataset.stations.map(
-    (station, index) => station.name + ": " + stationSummaries[index].unhealthy + " hari tidak sehat.",
-  ).join(" "));
-  drawChart("comparison-chart", {
-    type: "bar",
-    data: {
-      labels: dataset.stations.map((station) => station.name),
-      datasets: categories.map((category) => ({
-        label: category.label,
-        data: stationSummaries.map(({ counts }) => counts[category.key]),
-        backgroundColor: category.color,
-        borderRadius: 5,
-        borderSkipped: false,
-        maxBarThickness: 17,
-      })),
-    },
-    options,
+function distributionSegments(categories, counts) {
+  return categories.filter(({ key }) => counts[key] > 0).map(({ key, color }) => {
+    const segment = document.createElement("span");
+    segment.style.flexGrow = counts[key];
+    segment.style.backgroundColor = color;
+    return segment;
   });
 }
 
-function drawCategories(counts, total) {
+function drawComparison(periodRows) {
+  const reports = dataset.stations.map((station) => {
+    const rows = periodRows.filter((row) => row.station === station.id);
+    return { station, days: rows.length, ...summary(rows) };
+  });
+  const categories = unhealthyKeys.map((key) => categoryByKey.get(key)).filter(
+    (category) => reports.some(({ counts }) => counts[category.key] > 0),
+  );
+  $("comparison-legend").replaceChildren(...categories.map((category) => legendItem(category)));
+  const stationList = $("station-list");
+  const focusedStation = stationList.contains(document.activeElement) ? document.activeElement.dataset.station : null;
+  stationList.replaceChildren(...reports.map(({ station, counts, unhealthy, days }) => {
+    const row = document.createElement("li");
+    const button = document.createElement("button");
+    const name = document.createElement("span");
+    const figures = document.createElement("span");
+    const percentage = document.createElement("strong");
+    const track = document.createElement("span");
+    const fill = document.createElement("span");
+    const rate = days ? unhealthy / days * 100 : 0;
+    button.type = "button";
+    button.dataset.station = station.id;
+    button.className = "station-row";
+    button.setAttribute("aria-pressed", String(station.id === stationSelect.value));
+    name.textContent = station.name;
+    figures.className = "station-figures";
+    percentage.textContent = days ? decimal.format(rate) + "%" : "–";
+    figures.append(integer.format(unhealthy) + " hari ", percentage);
+    track.className = "station-track";
+    track.setAttribute("aria-hidden", "true");
+    fill.style.width = rate + "%";
+    fill.append(...distributionSegments(categories, counts));
+    track.append(fill);
+    const breakdown = categories.filter(({ key }) => counts[key] > 0).map(
+      ({ key, label }) => label + " " + integer.format(counts[key]) + " hari",
+    );
+    if (breakdown.length) button.title = breakdown.join(" · ");
+    button.append(name, figures, track);
+    row.append(button);
+    return row;
+  }));
+  if (focusedStation) {
+    [...stationList.querySelectorAll("button")].find(({ dataset }) => dataset.station === focusedStation)?.focus({ preventScroll: true });
+  }
+}
+
+function drawCategories(counts, total, animate = false) {
   const present = CATEGORIES.filter((category) => counts[category.key] > 0);
-  const options = chartOptions();
-  options.cutout = "72%";
-  options.plugins.tooltip.callbacks = {
-    label: (item) => " " + item.label + " · " + integer.format(item.raw) + " hari",
-  };
   $("total-days").textContent = integer.format(total);
   $("category-legend").replaceChildren(...present.map((category) => {
     const row = document.createElement("li");
+    const days = document.createElement("span");
     const percentage = document.createElement("strong");
+    days.textContent = integer.format(counts[category.key]) + " hari";
     percentage.textContent = decimal.format(counts[category.key] / total * 100) + "%";
-    percentage.title = integer.format(counts[category.key]) + " hari";
-    row.append(legendItem(category), percentage);
+    row.append(legendItem(category), days, percentage);
     return row;
   }));
 
+  const options = chartOptions();
+  options.cutout = "73%";
+  if (animate && !reduceChartMotion.matches) {
+    // Start each station's ring at zero instead of morphing the previous arcs.
+    charts["category-chart"]?.destroy();
+    delete charts["category-chart"];
+    options.animation = { duration: 1150, easing: "easeInOutCubic", animateRotate: true, animateScale: false };
+  }
+  options.plugins.tooltip.callbacks = {
+    label: (item) => item.label + " · " + integer.format(item.raw) + " hari",
+  };
   drawChart("category-chart", {
     type: "doughnut",
     data: {
@@ -275,14 +386,26 @@ function drawCategories(counts, total) {
       datasets: [{
         data: present.map(({ key }) => counts[key]),
         backgroundColor: present.map(({ color }) => color),
-        borderColor: "#fff",
-        borderWidth: 2,
-        borderRadius: 5,
+        borderWidth: 0,
+        borderRadius: 4,
+        spacing: 2,
         hoverOffset: 4,
       }],
     },
     options,
   });
+}
+
+function animateComparisonEntry() {
+  if (reduceChartMotion.matches || !selectedRows.length) return;
+  $("station-list").querySelectorAll(".station-track > span").forEach((bar, index) => {
+    bar.getAnimations().forEach((animation) => animation.cancel());
+    bar.animate([
+      { transformOrigin: "left center", transform: "scaleX(0)" },
+      { transformOrigin: "left center", transform: "scaleX(1)" },
+    ], { duration: 840, delay: 140 + index * 70, easing: "ease-out", fill: "backwards" });
+  });
+  drawCategories(summary(selectedRows).counts, selectedRows.length, true);
 }
 
 function setCalendarDetail(button) {
@@ -295,6 +418,19 @@ function setCalendarDetail(button) {
   button.tabIndex = 0;
   button.setAttribute("aria-pressed", "true");
   $("calendar-selection").textContent = button.getAttribute("aria-label");
+}
+
+function animateCalendarEntry() {
+  if (reduceChartMotion.matches || !calendarButtons.length) return;
+  // Dates are laid out down each week before continuing to the next column.
+  const interval = Math.min(24, 1500 / Math.max(1, calendarButtons.length - 1));
+  calendarButtons.forEach((button, index) => {
+    button.getAnimations().forEach((animation) => animation.cancel());
+    button.animate([
+      { opacity: 0, transform: "scale(.65)" },
+      { opacity: 1, transform: "scale(1)" },
+    ], { duration: 220, delay: 80 + index * interval, easing: "ease-out", fill: "backwards" });
+  });
 }
 
 function drawCalendar(rows) {
@@ -350,9 +486,97 @@ function drawCalendar(rows) {
   $("calendar-scroll").scrollLeft = 0;
 }
 
-function render() {
+function setupFilterPicker(select) {
+  const menu = document.createElement("div");
+  if (typeof menu.showPopover !== "function") return;
+  const nativeField = select.parentElement;
+  const label = nativeField.querySelector("span");
+  const trigger = document.createElement("button");
+  const value = document.createElement("strong");
+  menu.id = select.id + "-menu";
+  menu.className = "filter-menu";
+  menu.setAttribute("popover", "auto");
+  menu.setAttribute("role", "listbox");
+  menu.setAttribute("aria-label", label.textContent);
+  trigger.type = "button";
+  trigger.id = select.id + "-trigger";
+  trigger.className = "filter-picker";
+  trigger.setAttribute("popovertarget", menu.id);
+  trigger.setAttribute("aria-haspopup", "listbox");
+  trigger.setAttribute("aria-expanded", "false");
+  trigger.append(label.cloneNode(true), value);
+
+  for (const option of select.options) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.value = option.value;
+    button.setAttribute("role", "option");
+    button.textContent = option.textContent;
+    menu.append(button);
+  }
+
+  function syncSelection() {
+    value.textContent = select.selectedOptions[0].textContent;
+    for (const button of menu.children) {
+      const selected = button.dataset.value === select.value;
+      button.setAttribute("aria-selected", String(selected));
+      button.tabIndex = selected ? 0 : -1;
+    }
+  }
+
+  menu.addEventListener("beforetoggle", (event) => {
+    if (event.newState !== "open") return;
+    const anchor = trigger.getBoundingClientRect();
+    const below = window.innerHeight - anchor.bottom - 16;
+    const openUp = below < 240 && anchor.top > below;
+    menu.classList.toggle("opens-up", openUp);
+    const width = Math.min(Math.max(anchor.width, 198), window.innerWidth - 24);
+    menu.style.width = width + "px";
+    menu.style.left = Math.min(anchor.left, window.innerWidth - width - 12) + "px";
+    menu.style.top = openUp ? "auto" : (anchor.bottom + 6) + "px";
+    menu.style.bottom = openUp ? (window.innerHeight - anchor.top + 6) + "px" : "auto";
+    menu.style.maxHeight = Math.min(320, openUp ? anchor.top - 16 : below) + "px";
+  });
+  menu.addEventListener("toggle", (event) => {
+    const open = event.newState === "open";
+    trigger.setAttribute("aria-expanded", String(open));
+    if (open) {
+      syncSelection();
+      menu.querySelector('[aria-selected="true"]')?.focus();
+    }
+  });
+  menu.addEventListener("click", (event) => {
+    const option = event.target.closest("[data-value]");
+    if (!option) return;
+    select.value = option.dataset.value;
+    menu.hidePopover();
+    trigger.focus({ preventScroll: true });
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  menu.addEventListener("keydown", (event) => {
+    const options = [...menu.children];
+    const index = options.indexOf(document.activeElement);
+    const destination = { ArrowDown: index + 1, ArrowUp: index - 1, Home: 0, End: options.length - 1 }[event.key];
+    if (destination === undefined) return;
+    event.preventDefault();
+    const next = options[Math.max(0, Math.min(destination, options.length - 1))];
+    options.forEach((option) => { option.tabIndex = option === next ? 0 : -1; });
+    next.focus();
+  });
+  trigger.addEventListener("keydown", (event) => {
+    if (event.key !== "ArrowDown" || menu.matches(":popover-open")) return;
+    event.preventDefault();
+    menu.showPopover();
+  });
+  nativeField.after(trigger, menu);
+  nativeField.hidden = true;
+  syncFilterPickers.push(syncSelection);
+}
+
+function render({ animateTrend = false, animateCategory = false } = {}) {
   const station = dataset.stations.find(({ id }) => id === stationSelect.value);
   const month = monthSelect.value;
+  syncFilterPickers.forEach((sync) => sync());
   if (month !== "all") lastSelectedMonth = month;
   const periodRows = month === "all" ? dataset.observations : dataset.observations.filter(
     (row) => row.date.startsWith(month),
@@ -367,9 +591,9 @@ function render() {
   $("category-station").textContent = title;
   $("comparison-period").textContent = month === "all" ? "Seluruh periode" : monthLabel.format(dateFromKey(month + "-01"));
   $("calendar-period").textContent = title;
-  drawTrend(selectedRows);
+  drawTrend(selectedRows, { animate: animateTrend });
   drawComparison(periodRows);
-  drawCategories(metrics.counts, selectedRows.length);
+  drawCategories(metrics.counts, selectedRows.length, animateCategory);
   drawCalendar(selectedRows);
 }
 
@@ -405,6 +629,7 @@ async function start() {
     for (const month of [...months].sort()) {
       monthSelect.add(new Option(monthLabel.format(dateFromKey(month + "-01")), month));
     }
+    [stationSelect, monthSelect].forEach(setupFilterPicker);
 
     Chart.defaults.font.family = '"Plus Jakarta Sans", system-ui, sans-serif';
     Chart.defaults.font.size = 11;
@@ -415,9 +640,11 @@ async function start() {
     ).map((category) => legendItem(category)));
     document.querySelectorAll("[data-ispu]").forEach((panel) => { panel.hidden = false; });
     if (document.fonts) await document.fonts.ready;
-    render();
+    render({ animateTrend: true });
+    if (trendPresentation.dataset.panel === "perbandingan") animateComparisonEntry();
+    if (trendPresentation.dataset.panel === "kalender") animateCalendarEntry();
     $("load-status").hidden = true;
-    $("download").disabled = false;
+    downloadButtons.forEach((button) => { button.disabled = false; });
   } catch (error) {
     document.querySelectorAll("[data-ispu]").forEach((panel) => { panel.hidden = true; });
     $("load-status").classList.add("error");
@@ -426,20 +653,37 @@ async function start() {
   }
 }
 
-stationSelect.addEventListener("change", render);
-monthSelect.addEventListener("change", render);
+trendPresentation.addEventListener("panelchange", (event) => {
+  if (event.detail.from === "awal" && event.detail.to === "ringkasan" && charts["trend-chart"]) {
+    drawTrend(selectedRows, { animate: true, replay: true });
+  }
+  if (event.detail.to === "perbandingan") animateComparisonEntry();
+  if (event.detail.to === "kalender") animateCalendarEntry();
+});
+stationSelect.addEventListener("change", () => render({ animateTrend: true }));
+monthSelect.addEventListener("change", () => render({ animateTrend: true }));
+$("station-list").addEventListener("click", (event) => {
+  const station = event.target.closest("[data-station]")?.dataset.station;
+  if (!station) return;
+  if (station === stationSelect.value) {
+    drawCategories(summary(selectedRows).counts, selectedRows.length, true);
+    return;
+  }
+  stationSelect.value = station;
+  render({ animateCategory: true });
+});
 $("trend-view").addEventListener("click", (event) => {
   const view = event.target.closest("button")?.dataset.view;
   if (!view || (view === "monthly") === (monthSelect.value === "all")) return;
   monthSelect.value = view === "monthly" ? "all" : (lastSelectedMonth ?? monthSelect.options[monthSelect.length - 1].value);
-  render();
+  render({ animateTrend: true });
 });
-$("download").addEventListener("click", downloadSelection);
+downloadButtons.forEach((button) => button.addEventListener("click", downloadSelection));
 $("reset").addEventListener("click", () => {
   lastSelectedMonth = undefined;
   stationSelect.selectedIndex = 0;
   monthSelect.value = "all";
-  render();
+  render({ animateTrend: true });
 });
 calendarGrid.addEventListener("click", (event) => {
   const button = event.target.closest("button");
